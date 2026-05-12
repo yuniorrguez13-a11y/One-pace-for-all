@@ -72,7 +72,10 @@ ARCS = [
 # ─────────────────────────────────────────────
 #  Logging
 # ─────────────────────────────────────────────
-LOG_FILE = f"onepace_{datetime.now().strftime('%Y%m%d_%H%M%S')}.log"
+LOG_FOLDER = Path("logs")
+LOG_FOLDER.mkdir(exist_ok=True)
+
+LOG_FILE = LOG_FOLDER / f"onepace_{datetime.now().strftime('%Y%m%d_%H%M%S')}.log"
 logging.basicConfig(
     level=logging.INFO,
     format="%(asctime)s  %(levelname)-7s  %(message)s",
