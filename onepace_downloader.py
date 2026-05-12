@@ -237,7 +237,7 @@ def main():
         for num, name, _ in ARCS:
             print(f"  {num:>2}. {name}")
         print()
-        raw = input("  Enter arc numbers separated by spaces, or "all": ").strip().lower()
+        raw = input("""  Enter arc numbers separated by spaces, or "all": """).strip().lower()
         if raw == "all" or raw == "":
             arc_filter = set()
         else:
