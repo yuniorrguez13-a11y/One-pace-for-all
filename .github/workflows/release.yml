@@ -21,13 +21,23 @@ jobs:
         env:
           GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
         run: |
-          # 1. Get the latest release tag. If none exists, start at v1.00
-          LATEST_TAG=$(gh release view --json tagName --template '{{.tagName}}' 2>/dev/null || echo "v0.99")
+          # Get the latest release tag by listing releases (sorted by date, newest first).
+          # gh release list is more reliable than gh release view for this purpose —
+          # view can exit 0 with empty output, which silently zeroes the version.
+          LATEST_TAG=$(gh release list --limit 1 --json tagName --template '{{range .}}{{.tagName}}{{end}}' 2>/dev/null)
 
-          # 2. Strip the 'v' to get just the number (e.g., 1.00)
-          CURRENT_VERSION=$(echo $LATEST_TAG | sed 's/v//')
+          # Explicit empty-string guard: if the query succeeded but returned nothing
+          # (no releases yet), seed from v0.99 so the first release becomes v1.00.
+          if [ -z "$LATEST_TAG" ]; then
+            LATEST_TAG="v0.99"
+          fi
 
-          # 3. Add 0.01 and format to 2 decimal places
+          echo "Latest tag found: $LATEST_TAG"
+
+          # Strip the leading 'v' to get the bare number (e.g. 1.01)
+          CURRENT_VERSION="${LATEST_TAG#v}"
+
+          # Increment by 0.01, always formatted to exactly 2 decimal places.
           NEXT_VERSION=$(awk "BEGIN {printf \"%.2f\", $CURRENT_VERSION + 0.01}")
 
           echo "new_tag=v$NEXT_VERSION" >> $GITHUB_OUTPUT
