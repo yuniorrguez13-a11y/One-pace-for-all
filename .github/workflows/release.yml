@@ -1,0 +1,47 @@
+name: Auto Incremental Release
+
+on:
+  push:
+    branches:
+      - main
+    paths:
+      - 'onepace_downloader.py'
+
+jobs:
+  release:
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+    steps:
+      - name: Checkout Code
+        uses: actions/checkout@v4
+        with:
+          fetch-depth: 0 
+
+      - name: Calculate Next Version
+        id: tagger
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        run: |
+          # 1. Get the latest release tag. If none exists, start at v1.0
+          LATEST_TAG=$(gh release view --json tagName --template '{{.tagName}}' 2>/dev/null || echo "v1.0")
+          
+          # 2. Strip the 'v' to get just the number (e.g., 1.0)
+          CURRENT_VERSION=$(echo $LATEST_TAG | sed 's/v//')
+          
+          # 3. Add 0.01 and format it to 2 decimal places (ensures 1.10 stays 1.10)
+          NEXT_VERSION=$(awk "BEGIN {printf \"%.2f\", $CURRENT_VERSION + 0.01}")
+          
+          echo "new_tag=v$NEXT_VERSION" >> $GITHUB_OUTPUT
+          echo "Next version will be: v$NEXT_VERSION"
+
+      - name: Create GitHub Release
+        uses: softprops/action-gh-release@v2
+        with:
+          tag_name: ${{ steps.tagger.outputs.new_tag }}
+          name: "v${{ steps.tagger.outputs.new_tag }}"
+          body: "Automated update for onepace_downloader.py"
+          files: |
+            onepace_downloader.py
+          draft: false
+          prerelease: false
