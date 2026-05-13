@@ -208,6 +208,11 @@ def download_file(file_id: str, file_name: str, dest_dir: str) -> tuple[bool, st
         except Exception as e:
             log.warning(f"  Attempt {attempt}/{RETRY_ATTEMPTS} failed for {file_name}: {e}")
             resume_from = tmp_path.stat().st_size if tmp_path.exists() else 0
+            # Clear stale sockets from the connection pool so the next
+            # attempt opens a fresh TCP connection instead of reusing
+            # the broken one (which causes instant failures on retry).
+            _session.close()
+            _session.headers["User-Agent"] = random.choice(_USER_AGENTS)
             if attempt < RETRY_ATTEMPTS and not _stop:
                 log.info(f"  Retrying in {RETRY_DELAY}s…")
                 time.sleep(RETRY_DELAY)
@@ -314,8 +319,8 @@ def main():
                 log.warning(f"{pfx} ✗     {fname}  →  {msg}")
                 stats["broken"] += 1
                 broken.append(f"Arc {arc_num} {arc_name} / {fname}")
-                done.add(key)
-                save_progress(done)
+                # Do NOT add to done — leaving it out means a rerun will
+                # attempt this file again automatically.
 
     log.info(f"\n{'='*62}")
     log.info("DONE" if not _stop else "STOPPED — rerun to continue from where you left off")
