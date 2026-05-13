@@ -18,6 +18,7 @@ import os, sys, json, signal, logging, time, re
 from datetime import datetime
 from pathlib import Path
 
+import random
 import requests
 from tqdm import tqdm
 
@@ -119,13 +120,19 @@ def save_progress(done: set):
 #  Pixeldrain doesn't drop the connection
 # ─────────────────────────────────────────────
 PD_API   = "https://pixeldrain.com/api"
+_USER_AGENTS = [
+    "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/124.0.0.0 Safari/537.36",
+    "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/123.0.0.0 Safari/537.36",
+    "Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/124.0.0.0 Safari/537.36",
+    "Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7) AppleWebKit/605.1.15 (KHTML, like Gecko) Version/17.4.1 Safari/605.1.15",
+    "Mozilla/5.0 (X11; Linux x86_64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/124.0.0.0 Safari/537.36",
+    "Mozilla/5.0 (Windows NT 10.0; Win64; x64; rv:125.0) Gecko/20100101 Firefox/125.0",
+    "Mozilla/5.0 (Macintosh; Intel Mac OS X 14.4; rv:125.0) Gecko/20100101 Firefox/125.0",
+    "Mozilla/5.0 (X11; Linux x86_64; rv:125.0) Gecko/20100101 Firefox/125.0",
+]
+
 _session = requests.Session()
 _session.headers.update({
-    "User-Agent": (
-        "Mozilla/5.0 (Windows NT 10.0; Win64; x64) "
-        "AppleWebKit/537.36 (KHTML, like Gecko) "
-        "Chrome/124.0.0.0 Safari/537.36"
-    ),
     "Accept":          "application/json, */*",
     "Accept-Language": "en-US,en;q=0.9",
     "Referer":         "https://pixeldrain.com/",
@@ -261,6 +268,8 @@ def main():
             break
         if arc_filter and arc_num not in arc_filter:
             continue
+
+        _session.headers["User-Agent"] = random.choice(_USER_AGENTS)
 
         log.info(f"\n{'─'*50}")
         log.info(f"  Arc {arc_num:>2}: {arc_name}")
