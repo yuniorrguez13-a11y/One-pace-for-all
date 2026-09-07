@@ -45,14 +45,14 @@ ARCS = [
     ( 8, "Reverse Mountain",      "Fa5Ro9Mh"),  # 1080p
     ( 9, "Whisky Peak",           "5d4WRz1y"),  # 480p (best available)
     (10, "Little Garden",         "NBMcTurd"),  # 1080p
-    (11, "Drum Island",           "4juJksu7"),  # 720p (best available)
+    (11, "Drum Island",           "dvriV6Z9"),  # 1080p
     (12, "Alabasta",              "KX3E2PR4"),  # 1080p
     (13, "Jaya",                  "P6mnmZpN"),  # 720p (best available)
     (14, "Skypiea",               "arhxWEdj"),  # 1080p
     (15, "Long Ring Long Land",   "naP4DUTn"),  # 1080p
     (16, "Water Seven",           "o8YkGt9i"),  # 720p (best available)
     (17, "Enies Lobby",           "Lbggw3VT"),  # 1080p
-    (18, "Post-Enies Lobby",      "upyN5vVk"),  # 720p (best available)
+    (18, "Post-Enies Lobby",      "o54ysUTC"),  # 1080p
     (19, "Thriller Bark",         "Cq9faLGv"),  # 720p (best available)
     (20, "Sabaody Archipelago",   "jhpKUqF8"),  # 720p (best available)
     (21, "Amazon Lily",           "Bsr9gKsn"),  # 720p (best available)
@@ -60,7 +60,7 @@ ARCS = [
     (23, "Marineford",            "uFuFpnpi"),  # 720p (best available)
     (24, "Post-War",              "7EANMSA7"),  # 720p (best available)
     (25, "Return to Sabaody",     "igysH62b"),  # 720p (best available)
-    (26, "Fishman Island",        "o6ZzNwzp"),  # 720p (best available)
+    (26, "Fishman Island",        "qXbhGcY2"),  # 1080p
     (27, "Punk Hazard",           "wJoipMZu"),  # 720p (best available)
     (28, "Dressrosa",             "DMuj2Pqe"),  # 720p (best available)
     (29, "Zou",                   "nSkEY2Cq"),  # 720p (best available)

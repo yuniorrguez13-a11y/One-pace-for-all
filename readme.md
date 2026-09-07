@@ -51,14 +51,14 @@ python onepace_downloader.py "D:\One Pace" 1 5 12
 | 8 | Reverse Mountain | 1080p |
 | 9 | Whisky Peak | 480p |
 | 10 | Little Garden | 1080p |
-| 11 | Drum Island | 720p |
+| 11 | Drum Island | 1080p |
 | 12 | Alabasta | 1080p |
 | 13 | Jaya | 720p |
 | 14 | Skypiea | 1080p |
 | 15 | Long Ring Long Land | 1080p |
 | 16 | Water Seven | 720p |
 | 17 | Enies Lobby | 1080p |
-| 18 | Post-Enies Lobby | 720p |
+| 18 | Post-Enies Lobby | 1080p |
 | 19 | Thriller Bark | 720p |
 | 20 | Sabaody Archipelago | 720p |
 | 21 | Amazon Lily | 720p |
@@ -66,7 +66,7 @@ python onepace_downloader.py "D:\One Pace" 1 5 12
 | 23 | Marineford | 720p |
 | 24 | Post-War | 720p |
 | 25 | Return to Sabaody | 720p |
-| 26 | Fishman Island | 720p |
+| 26 | Fishman Island | 1080p |
 | 27 | Punk Hazard | 720p |
 | 28 | Dressrosa | 720p |
 | 29 | Zou | 720p |
