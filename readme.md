@@ -42,6 +42,22 @@ falls back to the prompts by itself.
 
 ---
 
+## Watching
+
+No download needed: tick arcs in the app and press **Watch**. They open in VLC in
+episode order at the best quality One Pace offers (pixeldrain sends the original
+files, nothing is re-encoded). Episodes you already downloaded play from your folder.
+
+- **+ Watchlist** adds the ticked arcs to your watchlist (press again to remove them;
+  with nothing ticked it shows the list).
+- **Continue** picks up the exact episode and second where you stopped, then the rest
+  of that arc and the next arcs on your watchlist. The button shows where you are,
+  e.g. `Continue: Wano 56 (14:32)`. Keep the app open while you watch so it can save
+  your spot (it asks VLC every few seconds; saved in `onepace_watch.json`).
+
+Terminal: `watch 7`, `watch 7 --from 3`, `watch continue`, `watch add 13 14`,
+`watch remove 13`, `watch list`.
+
 ## Usage
 
 **No arguments** — opens the app (see above); `--cli` asks in the terminal instead:

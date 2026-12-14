@@ -20,6 +20,12 @@ USAGE:
   python onepace_downloader.py "D:\One Pace"          # prompts for arc selection only
   python onepace_downloader.py "D:\One Pace" all      # download everything
   python onepace_downloader.py "D:\One Pace" 1 5 12   # download specific arcs
+  python onepace_downloader.py watch 7                # watch an arc (VLC/mpv), best quality
+  python onepace_downloader.py watch 7 --from 3 --dir "D:\One Pace"
+  python onepace_downloader.py watch continue          # resume where you stopped
+  python onepace_downloader.py watch add 13 14         # watchlist (also: list, remove)
+                                                       # start at episode 3; files already
+                                                       # in that folder play from disk
 
 JELLYFIN-READY VERSION:
   Builds a second folder that Jellyfin understands — one season per arc, proper
@@ -105,7 +111,7 @@ ARCS = [
     ( 4, "Gaimon",                "34RuaDWW"),  # 1080p
     ( 5, "Baratie",               "DvABXt6w"),  # 1080p
     ( 6, "Arlong Park",           "7zXoKGrW"),  # 1080p
-    ( 7, "Loguetown",             "sng6aHYQ"),  # 480p (best available)
+    ( 7, "Loguetown",             "x7wQYoiD"),  # 1080p (new release, from onepace.net 2026-12-14)
     ( 8, "Reverse Mountain",      "Fa5Ro9Mh"),  # 1080p
     ( 9, "Whisky Peak",           "5d4WRz1y"),  # 480p (best available)
     (10, "Little Garden",         "NBMcTurd"),  # 1080p
@@ -346,6 +352,184 @@ def get_list_files(list_id: str) -> list:
                 time.sleep(RETRY_DELAY)
     log.error(f"  Could not fetch list {list_id} after {RETRY_ATTEMPTS} attempts")
     return []
+
+
+# ── Watch: stream an arc in VLC/mpv at the best quality (no download) ───────
+# Pixeldrain serves the original files (nothing re-encoded), and every list in
+# ARCS is the highest resolution One Pace offers, so this is the best quality.
+PLAYER_CANDIDATES = [
+    r"C:\Program Files\VideoLAN\VLC\vlc.exe",
+    r"C:\Program Files (x86)\VideoLAN\VLC\vlc.exe",
+]
+
+def _list_files_stdlib(list_id):
+    import urllib.request
+    req = urllib.request.Request(f"{PD_API}/list/{list_id}",
+                                 headers={"User-Agent": random.choice(_USER_AGENTS)})
+    with urllib.request.urlopen(req, timeout=30) as r:
+        return json.loads(r.read().decode("utf-8")).get("files", [])
+
+def find_player():
+    for p in PLAYER_CANDIDATES:
+        if os.path.isfile(p):
+            return p
+    for name in ("vlc", "mpv", "mpc-hc64", "mpc-hc"):
+        p = shutil.which(name)
+        if p:
+            return p
+    return None
+
+WATCH_STATE = Path(os.path.abspath(__file__)).with_name("onepace_watch.json")
+
+def load_wstate():
+    try:
+        st = json.loads(WATCH_STATE.read_text(encoding="utf-8"))
+    except Exception:
+        st = {}
+    st.setdefault("watchlist", []); st.setdefault("last", None); st.setdefault("watched", [])
+    return st
+
+def save_wstate(st):
+    tmp = WATCH_STATE.with_suffix(".tmp")
+    tmp.write_text(json.dumps(st, indent=1), encoding="utf-8")
+    os.replace(tmp, WATCH_STATE)
+
+def watchlist_text(st=None):
+    st = st or load_wstate()
+    return ", ".join(f"{n} {ARC_NAMES.get(n, '?')}" for n in st["watchlist"]) or "(empty)"
+
+def continue_label(st=None):
+    st = st or load_wstate()
+    last = st.get("last")
+    if not last:
+        return "Continue"
+    m = re.search(r"\]\s*([^\[\]]+?\s\d{1,3})\s*\[\d{3,4}p", last["name"])
+    return f"Continue: {m.group(1) if m else ARC_NAMES.get(last['arc'], '')} ({last['pos'] // 60}:{last['pos'] % 60:02d})"
+
+def _ep_key(f):   # "[One Pace][1000] Wano 55 [1080p]..." -> 55 (names alone sort 1000 before 921)
+    mm = re.search(r"\s(\d{1,3})\s*\[\d{3,4}p\]", f["name"])
+    return (int(mm.group(1)) if mm else 9999, f["name"])
+
+def _track_vlc(proc, port, pw, titles):
+    """Every 5 s ask VLC what is playing and where; saves it for Continue."""
+    import urllib.request, base64
+    auth = "Basic " + base64.b64encode(f":{pw}".encode()).decode()
+
+    def get(path):
+        req = urllib.request.Request(f"http://127.0.0.1:{port}/requests/{path}",
+                                     headers={"Authorization": auth})
+        with urllib.request.urlopen(req, timeout=3) as r:
+            return json.loads(r.read().decode("utf-8", "replace"))
+
+    def current(node):
+        if node.get("current") == "current" and node.get("type") == "leaf":
+            return node
+        for c in node.get("children") or []:
+            r = current(c)
+            if r:
+                return r
+        return None
+
+    prev = None
+    while proc.poll() is None:
+        time.sleep(5)
+        try:
+            stat, cur = get("status.json"), current(get("playlist.json"))
+        except Exception:
+            continue
+        from urllib.parse import unquote
+        key = unquote(str((cur or {}).get("uri", "")).rsplit("/", 1)[-1]).lower()
+        if key not in titles:     # VLC shows the file's own title, so match by link/file name
+            continue
+        (arc_num, name), t, L = titles[key], int(stat.get("time") or 0), int(stat.get("length") or 0)
+        ws = load_wstate()
+        if prev and prev["name"] != name and prev["len"] and prev["pos"] >= 0.8 * prev["len"] \
+                and prev["name"] not in ws["watched"]:
+            ws["watched"].append(prev["name"])
+        if L and t >= 0.9 * L and name not in ws["watched"]:
+            ws["watched"].append(name)
+        ws["last"] = prev = {"arc": arc_num, "name": name, "pos": t, "len": L,
+                             "when": datetime.now().isoformat(timespec="seconds")}
+        save_wstate(ws)
+
+def watch_arcs(arc_nums, dest=None, start_ep=1, start_name=None, start_pos=0, keep_order=False):
+    """Queue the arcs' episodes and open them in VLC (mpv/default player as fallback).
+    Episodes already downloaded under `dest` play from disk, the rest stream.
+    With VLC the position is saved every few seconds for Continue (blocks until VLC closes)."""
+    lists = {num: lid for num, _, lid in ARCS}
+    local = {}
+    if dest and os.path.isdir(dest):
+        for root, _, names in os.walk(dest):
+            for n in names:
+                if n.lower().endswith(VIDEO_EXTS):
+                    local.setdefault(n.lower(), os.path.join(root, n))
+    arc_nums = [n for n in (arc_nums if keep_order else sorted(set(arc_nums))) if n in lists]
+    lines, titles = ["#EXTM3U"], {}
+    for k, num in enumerate(arc_nums):
+        try:
+            files = _list_files_stdlib(lists[num])
+        except Exception as e:
+            log.error(f"  Could not read the list for arc {num}: {e}")
+            continue
+        vids = sorted((f for f in files if str(f.get("name", "")).lower().endswith(VIDEO_EXTS)), key=_ep_key)
+        if k == 0 and start_name and any(f["name"] == start_name for f in vids):
+            vids = vids[[f["name"] for f in vids].index(start_name):]
+        elif k == 0:
+            vids = vids[max(0, start_ep - 1):]
+        for i, f in enumerate(vids):
+            lines.append(f"#EXTINF:-1,{f['name']}")
+            if k == 0 and i == 0 and start_pos > 5:
+                lines.append(f"#EXTVLCOPT:start-time={int(start_pos) - 3}")
+            src = local.get(f["name"].lower()) or f"{PD_API}/file/{f['id']}"
+            lines.append(src)
+            titles[os.path.basename(src).lower()] = (num, f["name"])
+    if not titles:
+        log.error("  Nothing to play.")
+        return False
+    pl = Path(tempfile.gettempdir()) / "onepace_watch.m3u8"
+    pl.write_text("\n".join(lines) + "\n", encoding="utf-8")
+    player = find_player()
+    log.info(f"  Playing {len(titles)} episode(s)" + (f" in {os.path.basename(player)}." if player else "."))
+    if player and "vlc" in os.path.basename(player).lower():
+        port, pw = random.randint(42100, 42900), "%08x" % random.getrandbits(32)
+        proc = subprocess.Popen([player, "--extraintf=http", "--http-host=127.0.0.1",
+                                 f"--http-port={port}", f"--http-password={pw}", str(pl)])
+        _track_vlc(proc, port, pw, titles)
+    elif player:
+        subprocess.Popen([player, str(pl)])
+    elif os.name == "nt":
+        os.startfile(str(pl))                                     # noqa
+    else:
+        subprocess.Popen(["xdg-open", str(pl)])
+    return True
+
+def continue_watching(dest=None):
+    """Resume the last episode where it stopped (or the next one if it was finished),
+    then the rest of that arc, then the following arcs on the watchlist."""
+    st = load_wstate()
+    last, wl = st.get("last"), st["watchlist"]
+    if not last:
+        if not wl:
+            log.error("  Nothing to continue yet: watch something or add arcs to the watchlist.")
+            return False
+        return watch_arcs(wl, dest, keep_order=True)
+    arc = last["arc"]
+    after = wl[wl.index(arc) + 1:] if arc in wl else wl
+    order = [arc] + [n for n in after if n != arc]
+    done = last["len"] and last["pos"] >= 0.9 * last["len"]
+    if done:   # start the next episode
+        try:
+            vids = sorted((f for f in _list_files_stdlib(dict((n, l) for n, _, l in ARCS)[arc])
+                           if str(f.get("name", "")).lower().endswith(VIDEO_EXTS)), key=_ep_key)
+            names = [f["name"] for f in vids]
+            i = names.index(last["name"]) + 1
+            if i < len(names):
+                return watch_arcs(order, dest, start_name=names[i], keep_order=True)
+            return watch_arcs(order[1:], dest, keep_order=True) if order[1:] else False
+        except Exception as e:
+            log.error(f"  {e}")
+            return False
+    return watch_arcs(order, dest, start_name=last["name"], start_pos=last["pos"], keep_order=True)
 
 
 def sanitize(name: str) -> str:
@@ -3578,6 +3762,14 @@ class Window:
         self.btn_org = ttk.Button(bar, text="Organise what is already on disk",
                                   command=lambda: self._launch("organise"))
         self.btn_org.pack(side="left", padx=(px(8), 0))
+        self.btn_watch = ttk.Button(bar, text="Watch", command=self._watch)
+        self.btn_watch.pack(side="left", padx=(px(8), 0))
+        self.btn_cont = ttk.Button(bar, text=continue_label(), command=self._continue)
+        self.btn_cont.pack(side="left", padx=(px(8), 0))
+        self.btn_wl = ttk.Button(bar, text=f"+ Watchlist ({len(load_wstate()['watchlist'])})",
+                                 command=self._toggle_watchlist)
+        self.btn_wl.pack(side="left", padx=(px(8), 0))
+        self.root.after(5000, self._refresh_watch_buttons)
         self.btn_stop = ttk.Button(bar, text="Stop", command=self._stop_job, state="disabled")
         self.btn_stop.pack(side="right")
 
@@ -3826,6 +4018,60 @@ class Window:
         save_settings(self.cfg)
 
     # ── running a job ──────────────────────────────────────────────────
+    def _watch(self):
+        from tkinter import messagebox
+        import threading
+        arcs = {n for n, v in self.arc_vars.items() if v.get()}
+        if not arcs:
+            messagebox.showwarning("One Pace", "Tick the arc(s) you want to watch.", parent=self.root)
+            return
+        dest = self.v_dest.get().strip().strip('"').strip("'")
+
+        def work():
+            if not watch_arcs(arcs, dest):
+                self.root.after(0, lambda: messagebox.showwarning(
+                    "One Pace", "Couldn't start playback (no internet, or the list is gone).",
+                    parent=self.root))
+        threading.Thread(target=work, daemon=True).start()
+
+    def _refresh_watch_buttons(self):
+        try:
+            st = load_wstate()
+            self.btn_cont.configure(text=continue_label(st))
+            self.btn_wl.configure(text=f"+ Watchlist ({len(st['watchlist'])})")
+        except Exception:
+            pass
+        self.root.after(5000, self._refresh_watch_buttons)
+
+    def _continue(self):
+        from tkinter import messagebox
+        import threading
+        dest = self.v_dest.get().strip().strip('"').strip("'")
+
+        def work():
+            if not continue_watching(dest):
+                self.root.after(0, lambda: messagebox.showinfo(
+                    "One Pace", "Nothing to continue yet. Watch an arc or add arcs to the watchlist.",
+                    parent=self.root))
+        threading.Thread(target=work, daemon=True).start()
+
+    def _toggle_watchlist(self):
+        from tkinter import messagebox
+        arcs = sorted(n for n, v in self.arc_vars.items() if v.get())
+        st = load_wstate()
+        if not arcs:
+            messagebox.showinfo("One Pace", "Watchlist: " + watchlist_text(st) +
+                                "\n\nTick arcs and press this again to add them (or remove them "
+                                "if they're all on it already).", parent=self.root)
+            return
+        if all(n in st["watchlist"] for n in arcs):
+            st["watchlist"] = [n for n in st["watchlist"] if n not in arcs]
+        else:
+            st["watchlist"] += [n for n in arcs if n not in st["watchlist"]]
+        save_wstate(st)
+        self._refresh_watch_buttons()
+        messagebox.showinfo("One Pace", "Watchlist: " + watchlist_text(st), parent=self.root)
+
     def _launch(self, mode, dry_run=False):
         from tkinter import messagebox
         if self.running:
@@ -4474,6 +4720,42 @@ def run_job(opts, dest, arc_filter, art_dir=None, password=None):
 
 
 def main():
+    if sys.argv[1:2] == ["watch"]:          # python onepace_downloader.py watch 7 [--from 3] [--dir X]
+        logging.basicConfig(level=logging.INFO, format="%(message)s")
+        a, arcs, start, dest = sys.argv[2:], [], 1, None
+        if "--dir" in a and a.index("--dir") + 1 < len(a):
+            dest = a[a.index("--dir") + 1]
+        sub = a[0] if a and not is_int(a[0]) and not a[0].startswith("--") else None
+        if sub in ("continue", "list", "add", "remove"):
+            st = load_wstate()
+            nums = [int(x) for x in a[1:] if is_int(x)]
+            if sub == "continue":
+                sys.exit(0 if continue_watching(dest) else 1)
+            if sub == "add":
+                st["watchlist"] += [n for n in nums if n in ARC_NAMES and n not in st["watchlist"]]
+            elif sub == "remove":
+                st["watchlist"] = [n for n in st["watchlist"] if n not in nums]
+            save_wstate(st)
+            print("Watchlist:", watchlist_text(st))
+            print("Last:", continue_label(st))
+            return
+        i = 0
+        while i < len(a):
+            if a[i] == "--from" and i + 1 < len(a):
+                start, i = int(a[i + 1]), i + 2
+            elif a[i] == "--dir" and i + 1 < len(a):
+                dest, i = a[i + 1], i + 2
+            else:
+                if is_int(a[i]):
+                    arcs.append(int(a[i]))
+                i += 1
+        if not arcs:
+            print("Usage: watch <arc number(s)> [--from <episode>] [--dir <download folder>]\n"
+                  "       watch continue | watch list | watch add <arcs> | watch remove <arcs>")
+            for num, name, _ in ARCS:
+                print(f"  {num:2d}  {name}")
+            return
+        sys.exit(0 if watch_arcs(arcs, dest, start) else 1)
     global BASE_DEST
     utf8_stdout()
     opts, args = parse_flags(sys.argv[1:])
